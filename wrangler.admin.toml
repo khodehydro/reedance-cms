@@ -1,33 +1,29 @@
+# LEGACY Cloudflare/D1 rollback configuration only — NOT the production path.
+# Production is Supabase; see docs/DEPLOY-SUPABASE.md. No route is active here.
 name = "reedance-catalog-admin"
 main = "src/workers/admin.js"
 compatibility_date = "2025-11-01"
-# Hide the default workers.dev route. Still cover preview/version URLs with Access.
 workers_dev = false
-
-# Without a route, wrangler 4 uploads a version but leaves the custom domain on the old vars.
-[[routes]]
-pattern = "admin-catalog.reedance.ir"
-custom_domain = true
 
 [vars]
 ENVIRONMENT = "production"
 CATALOG_KEY_ID = "cat-reedance-1"
 ALLOWED_MANIFEST_HOSTS = "dl.reedance.ir"
 ALLOWED_COVER_HOSTS = "dl.reedance.ir"
-SUPPORTED_LANGUAGE_CODES = "en,es,tr,ru,ko,de"
-ADMIN_ORIGIN = "https://admin-catalog.reedance.ir"
+# tr stays disabled until Android/Windows contract synchronization.
+SUPPORTED_LANGUAGE_CODES = "en,es,ko"
+ADMIN_ORIGIN = "https://cms.reedance.ir"
 ACCESS_TEAM_DOMAIN = "REPLACE_TEAM.cloudflareaccess.com"
 ACCESS_AUD = "REPLACE_ACCESS_AUD"
-ACCESS_ALLOWED_EMAILS = "owner@example.com"
+ACCESS_ALLOWED_EMAILS = ""
 
-# Replace database_id after: npx wrangler d1 create reedance-catalog
+# Retained only for an explicit legacy rollback/migration. Do not deploy this
+# file as part of the Supabase launch.
 [[d1_databases]]
 binding = "DB"
 database_name = "reedance-catalog"
-database_id = "57452c75-21a4-412f-95a1-820ffe004075"
+database_id = "REPLACE_WITH_LEGACY_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
-# Secrets (never commit). Zero Trust/Access is optional and asks for a card;
-# the free path is ADMIN_SHARED_SECRET instead of ACCESS_* :
-#   npx wrangler secret put CATALOG_SIGNING_PKCS8 --config wrangler.admin.toml
-#   npx wrangler secret put ADMIN_SHARED_SECRET --config wrangler.admin.toml
+# Legacy secrets only; Supabase uses `supabase secrets set` instead.
+# CATALOG_SIGNING_PKCS8 and ADMIN_SHARED_SECRET must never be committed.

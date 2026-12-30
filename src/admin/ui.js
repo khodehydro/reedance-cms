@@ -1,4 +1,5 @@
-export function adminHtml() {
+export function adminHtml(baseUrl = "") {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
   return `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
@@ -8,11 +9,11 @@ export function adminHtml() {
   <meta name="theme-color" content="#121212">
   <meta name="color-scheme" content="dark">
   <title>داشبورد کاتالوگ · ری‌دنس</title>
-  <link rel="stylesheet" href="/admin/app.css">
+  <link rel="stylesheet" href="${base}/admin/app.css">
 </head>
 <body class="dash">
   <aside class="sidebar">
-    <a class="brand" href="/admin">
+    <a class="brand" href="${base}/admin">
       <img src="https://reedance.ir/media/reedance_logo.png" width="40" height="40" alt="">
       <span>ری‌دنس</span>
     </a>
@@ -33,7 +34,7 @@ export function adminHtml() {
     <header class="topbar">
       <div>
         <h1 id="page-title">نمای کلی</h1>
-        <p class="muted" id="page-sub">زبان، عنوان و لینک هاست مالک — بدون فایل روی Cloudflare</p>
+        <p class="muted" id="page-sub">زبان، عنوان و لینک هاست مالک — فقط فراداده روی Supabase</p>
       </div>
       <p id="toast" class="toast" hidden></p>
     </header>
@@ -43,7 +44,7 @@ export function adminHtml() {
         <article class="card note">
           <span class="eyebrow"><span class="status-dot"></span> مرز انتشار</span>
           <h2>فایل روی هاست تو می‌ماند.</h2>
-          <p>اول <code>.rdpack</code> را روی <strong>dl.reedance.ir</strong> بگذار، بعد <code>latest.json</code>، بعد اینجا Publish. Worker هیچ صوت، درس یا کاوری ذخیره نمی‌کند.</p>
+          <p>اول <code>.rdpack</code> را روی <strong>dl.reedance.ir</strong> بگذار، بعد <code>latest.json</code>، بعد اینجا Publish. CMS هیچ صوت، درس یا کاوری ذخیره نمی‌کند.</p>
         </article>
       </section>
 
@@ -98,14 +99,14 @@ export function adminHtml() {
         <form id="publish-form" class="card publish-card">
           <label class="check">
             <input name="confirmHostFilesVerified" type="checkbox" required>
-            تأیید می‌کنم <code>.rdpack</code> و <code>latest.json</code> روی هاست HTTPS خودم آپلود و خارج از Cloudflare بررسی شده‌اند.
+            تأیید می‌کنم <code>.rdpack</code> و <code>latest.json</code> روی هاست HTTPS خودم آپلود و خارج از CMS بررسی شده‌اند.
           </label>
           <button class="button button-primary" type="submit">انتشار کاتالوگ امضاشده</button>
         </form>
       </section>
     </main>
   </div>
-  <script src="/admin/app.js"></script>
+  <script src="${base}/admin/app.js"></script>
 </body>
 </html>`;
 }
@@ -196,8 +197,10 @@ tbody tr:hover{background:var(--surface-high)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
 }
 
-export function adminAppJs() {
-  return `const toast = document.getElementById("toast");
+export function adminAppJs(baseUrl = "") {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  return `const ADMIN_BASE = ${JSON.stringify(base)};
+const toast = document.getElementById("toast");
 const titles = { overview:"نمای کلی", languages:"زبان‌ها", songs:"آهنگ‌ها", publish:"انتشار" };
 const subs = {
   overview:"خلاصهٔ پیش‌نویس و نسخهٔ منتشرشده",
@@ -218,7 +221,8 @@ async function api(path, options){
   options = options || {};
   const headers = Object.assign({"accept":"application/json"}, options.headers || {});
   if (options.body){ headers["content-type"]="application/json"; headers["x-csrf-token"]=csrf; }
-  const res = await fetch(path, Object.assign({}, options, { headers: headers, credentials:"same-origin" }));
+  const target = ADMIN_BASE ? ADMIN_BASE + path : path;
+  const res = await fetch(target, Object.assign({}, options, { headers: headers, credentials:"same-origin" }));
   const text = await res.text();
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { message: text }; }

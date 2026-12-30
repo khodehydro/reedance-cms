@@ -1,87 +1,105 @@
-# از صفر تا پنل مدیریت — بدون Zero Trust / بدون کارت
+# از صفر تا پنل مدیریت روی Supabase
 
-`reedance.ir` (لندینگ) و `dl.reedance.ir` (دانلود) را دست نزن.
+`reedance.ir` (لندینگ) و `dl.reedance.ir` (دانلود فایل) را دست نزن. همهٔ CMS و API اندروید روی `cms.reedance.ir` می‌ماند.
 
-Cloudflare Zero Trust برای پلن Free هم **کارت بانکی می‌خواهد** (معمولاً شارژ نمی‌کند). لازم نیست. پنل با یک **secret رایگان روی خود ورکر** قفل می‌شود.
+> **هزینه و ملاحظه:** Custom Domains Supabase add-on پولی روی plan پولی است. برای HTML پنل، custom domain فعال لازم است؛ مستندات Supabase استفاده از آن برای frontend apps را توصیه نمی‌کند، بنابراین مالک باید استفاده از آن برای این پنل ادمین کوچک را بپذیرد.
 
-آدرس پنل: **https://admin-catalog.reedance.ir/admin**
+آدرس قطعی پنل:
+
+**https://cms.reedance.ir/functions/v1/cms/admin**
 
 ---
 
-## ۱. مخزن روی کامپیوتر
+## ۱. مخزن روی کامپیوتر مالک
 
-Node ۲۰+. 
+Node ۲۰+ و Supabase CLI فعلی:
 
 ```bash
-git clone -b arena/ba1b9c5d-reedance-cms https://github.com/khodehydro/reedance-cms.git
+git clone https://github.com/khodehydro/reedance-cms.git
 cd reedance-cms
+npm install
+npm test
 ```
 
-## ۲. ورود Cloudflare (بدون Zero Trust)
+## ۲. ورود به Supabase (بدون فرستادن توکن به چت)
 
 ```bash
-npx wrangler login
+supabase login
 ```
 
-همان حساب دامنه. صفحهٔ Zero Trust / payment را **Cancel** کن و ببند.
+سپس در Dashboard یک پروژهٔ **Paid** بسازید و `project-ref` را یادداشت کنید. Custom Domains add-on را فعال کنید. هیچ secret یا connection string را اینجا paste نکنید.
 
-## ۳. دیتابیس D1 (رایگان Workers، کارت نمی‌خواهد)
+## ۳. ساخت دامنه و DNS
+
+در DNS مالک:
+
+```text
+CNAME  cms.reedance.ir  →  <project-ref>.supabase.co.
+TXT    _acme-challenge.cms.reedance.ir  →  مقدار بازگشتی CLI
+```
 
 ```bash
-npx wrangler d1 create reedance-catalog
+supabase link <project-ref>
+supabase domains create --remote=<project-ref> --custom-hostname cms.reedance.ir
+# TXT بازگشتی را در DNS بگذارید
+supabase domains reverify --remote=<project-ref>
+supabase domains activate --remote=<project-ref>
 ```
 
-`database_id` را در **هر دو** `wrangler.public.toml` و `wrangler.admin.toml` جای `REPLACE_WITH_D1_DATABASE_ID` بگذار.
+## ۴. migration Postgres
 
 ```bash
-npx wrangler d1 migrations apply reedance-catalog --remote --config wrangler.public.toml
+supabase db push --dry-run --remote=<project-ref>
+supabase db push --remote=<project-ref>
 ```
 
-## ۴. دو secret (در چت نفرست)
+فایل migration `supabase/migrations/20261230000000_init.sql` است. RLS روی همهٔ جدول‌ها فعال است و policy عمومی ساخته نمی‌شود.
+
+## ۵. کلید کاتالوگ و secretها
+
+روی سیستم امن:
 
 ```bash
 npm run gen:key
 ```
 
-`catalogKeyId` را در `wrangler.admin.toml` جای `cat-REPLACE_ME`.
+فایل `supabase/env.example` را کپی نکنید و مقادیر واقعی را در آن commit نکنید. یک env file خارج از Git بسازید و:
 
 ```bash
-npx wrangler secret put CATALOG_SIGNING_PKCS8 --config wrangler.admin.toml
+supabase secrets set --env-file /secure/path/reedance-cms.env --remote=<project-ref>
 ```
 
-PEM کلید را پیست کن.
+مقادیر لازم در [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md#۵-کلید-کاتالوگ-و-secretها) فهرست شده‌اند. `ADMIN_SHARED_SECRET` حداقل ۱۶ حرف تصادفی باشد. `CATALOG_SIGNING_PKCS8` فقط کلید کاتالوگ است؛ کلید بستهٔ `sig-` را ندهید. شناسهٔ `cat-reedance-1` را در `CATALOG_KEY_ID` و Android یکسان نگه دارید.
 
-بعد یک رمز بلند (حداقل ۱۶ حرف) برای ورود پنل انتخاب کن و:
+## ۶. Deploy پنل و API
 
 ```bash
-npx wrangler secret put ADMIN_SHARED_SECRET --config wrangler.admin.toml
+supabase functions deploy cms --no-verify-jwt --use-api --remote=<project-ref>
 ```
 
-`ACCESS_*` را خالی/REPLACE بگذار. Zero Trust نساز.
-
-## ۵. Deploy ادمین
-
-```bash
-npx wrangler deploy --config wrangler.admin.toml
-```
-
-## ۶. دامنهٔ پنل — بدون رکورد A
-
-Workers & Pages → **reedance-catalog-admin** → Custom Domain → `admin-catalog.reedance.ir`
-
-به لندینگ و `dl` وصلش نکن.
+یک function `cms` کافی است؛ public و admin هر دو از همین function سرو می‌شوند. `--no-verify-jwt` برای Android public GET لازم است، اما همهٔ مسیرهای admin در کد با auth/CSRF/Origin محافظت می‌شوند.
 
 ## ۷. باز کردن پنل
 
-https://admin-catalog.reedance.ir/admin
+https://cms.reedance.ir/functions/v1/cms/admin
 
-رمز همان `ADMIN_SHARED_SECRET` است. بعد فرم زبان/آهنگ/Publish می‌آید.
+رمز همان `ADMIN_SHARED_SECRET` است. بعد فرم زبان/آهنگ/preview/Publish می‌آید. اگر پاسخ HTML به متن خام تبدیل شد، custom domain و قابلیت HTML آن فعال نشده است.
 
-## ۸. API اندروید (بعد از پنل)
+## ۸. API اندروید
 
-```bash
-npx wrangler deploy --config wrangler.public.toml
+مقدار دقیق `CATALOG_BASE`:
+
+```text
+https://cms.reedance.ir/functions/v1/cms
 ```
 
-Custom Domain: `catalog.reedance.ir`  
-تست: `https://catalog.reedance.ir/v1/languages` → قبل از Publish باید **503** باشد.
+تست قبل از اولین publish:
+
+```bash
+curl -i https://cms.reedance.ir/functions/v1/cms/v1/languages
+#expected: 503
+```
+
+بعد از publish، Android envelope را با public key pinشده بررسی و revision را anti-rollback می‌کند. **tr را تا همگام‌سازی Android/Windows publish نکنید.**
+
+جزئیات کامل و backup: [DEPLOY-SUPABASE.md](DEPLOY-SUPABASE.md).

@@ -4,6 +4,7 @@ import { handleAdminRequest } from "../src/lib/admin-api.js";
 import { handlePublicRequest } from "../src/lib/public-api.js";
 import { admin, createStore, makeAccessBundle, testEnv } from "./helpers.mjs";
 import { parseJsonStrict } from "../src/lib/json.js";
+import { assertProductionKey } from "../src/lib/sign.js";
 
 test("admin rejects multipart, files, lyrics, unknown fields and does not bump draft", async () => {
   const store = createStore();
@@ -85,6 +86,10 @@ test("Access JWT with matching issuer/audience/email is accepted; wrong email is
 });
 
 test("test catalog key and example.invalid hosts cannot be published in production", async () => {
+  assert.throws(
+    () => assertProductionKey({ ENVIRONMENT: "production", CATALOG_KEY_ID: "\"cat-test-v1\"" }),
+    (error) => error.code === "test_key_forbidden",
+  );
   const store = createStore();
   const env = testEnv({ ENVIRONMENT: "production", ALLOW_LOCAL_ADMIN: "false" });
   const access = makeAccessBundle();
@@ -122,7 +127,7 @@ test("test catalog key and example.invalid hosts cannot be published in producti
   assert.equal(publish.status, 403);
 });
 
-test("strict JSON rejects duplicates and public worker never exposes draft", async () => {
+test("strict JSON rejects duplicates and public CMS never exposes draft", async () => {
   assert.throws(() => parseJsonStrict('{"a":1,"a":2}'));
   assert.throws(() => parseJsonStrict('\uFEFF{"a":1}'));
   const store = createStore();
@@ -141,7 +146,7 @@ test("strict JSON rejects duplicates and public worker never exposes draft", asy
   assert.equal("languages" in body, false);
 });
 
-test("admin responses are no-store and HTML/JS are Access-gated", async () => {
+test("admin responses are no-store and HTML/JS are auth-gated", async () => {
   const store = createStore();
   const env = testEnv();
   const page = await handleAdminRequest(new Request("http://admin.test/admin"), { store, env });
@@ -154,41 +159,45 @@ test("admin responses are no-store and HTML/JS are Access-gated", async () => {
   assert.equal(closed.status, 403);
 });
 
-test("production admin can use a wrangler shared secret instead of paid Zero Trust", async () => {
+test("production admin can use a Supabase shared secret without Cloudflare Access", async () => {
   const store = createStore();
+  const prefix = "/functions/v1/cms";
+  const base = `https://cms.reedance.ir${prefix}`;
   const env = {
     ENVIRONMENT: "production",
-    ADMIN_ORIGIN: "https://admin-catalog.reedance.ir",
+    ADMIN_ORIGIN: "https://cms.reedance.ir",
+    ADMIN_BASE_URL: base,
+    CMS_BASE_PATH: prefix,
     ADMIN_SHARED_SECRET: "a-free-admin-secret-32chars-min",
-    ACCESS_TEAM_DOMAIN: "REPLACE_TEAM.cloudflareaccess.com",
-    ACCESS_AUD: "REPLACE_ACCESS_AUD",
   };
-  const loginPage = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin"), { store, env });
+  const options = { store, env, pathPrefix: prefix };
+  const loginPage = await handleAdminRequest(new Request(`${base}/admin`), options);
   assert.equal(loginPage.status, 200);
   assert.match(await loginPage.text(), /ورود به ری‌دنس/);
-  const denied = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin/v1/state"), { store, env });
+  const denied = await handleAdminRequest(new Request(`${base}/admin/v1/state`), options);
   assert.equal(denied.status, 401);
-  const bad = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin/v1/unlock", {
+  const bad = await handleAdminRequest(new Request(`${base}/admin/v1/unlock`, {
     method: "POST",
     headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/x-www-form-urlencoded" },
     body: "secret=nope-nope-nope-nope",
-  }), { store, env });
+  }), options);
   assert.equal(bad.status, 403);
-  const unlock = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin/v1/unlock", {
+  const unlock = await handleAdminRequest(new Request(`${base}/admin/v1/unlock`, {
     method: "POST",
     headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/x-www-form-urlencoded" },
     body: `secret=${env.ADMIN_SHARED_SECRET}`,
-  }), { store, env });
+  }), options);
   assert.equal(unlock.status, 303);
+  assert.equal(unlock.headers.get("location"), `${base}/admin`);
   const cookie = (unlock.headers.get("set-cookie") || "").split(";")[0];
-  const authed = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin/v1/state", {
+  const authed = await handleAdminRequest(new Request(`${base}/admin/v1/state`, {
     headers: { cookie },
-  }), { store, env });
+  }), options);
   assert.equal(authed.status, 200);
-  const noOrigin = await handleAdminRequest(new Request("https://admin-catalog.reedance.ir/admin/v1/unlock", {
+  const noOrigin = await handleAdminRequest(new Request(`${base}/admin/v1/unlock`, {
     method: "POST",
-    headers: { host: "admin-catalog.reedance.ir", "content-type": "application/x-www-form-urlencoded" },
+    headers: { host: "cms.reedance.ir", "content-type": "application/x-www-form-urlencoded" },
     body: `secret=${env.ADMIN_SHARED_SECRET}`,
-  }), { store, env });
+  }), options);
   assert.equal(noOrigin.status, 303);
 });

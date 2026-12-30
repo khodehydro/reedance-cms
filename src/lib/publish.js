@@ -1,7 +1,7 @@
 import { fromBase64Url, sha256Hex, utf8Decode } from "./bytes.js";
 import { KEY_ID_RE, MAX_PAYLOAD_BYTES } from "./constants.js";
 import { catalogConfig } from "./config.js";
-import { CasConflictError, HttpError } from "./errors.js";
+import { CasConflictError, HttpError, safeErrorMessage } from "./errors.js";
 import { isoNow } from "./http.js";
 import { envelopeBytes, importCatalogPrivateKey, signPayloadObject, assertEnvelopeSize, assertProductionKey } from "./sign.js";
 import { assertPublishLimits, compareIdentity, languagePublic, songPublic, validateDraftUrls } from "./validate.js";
@@ -105,7 +105,7 @@ export async function buildSnapshots({ store, env, privateKey, revision, publish
 
 export async function publishCatalog(store, env, { draftRevision, confirmHostFilesVerified }) {
   if (confirmHostFilesVerified !== true) {
-    throw new HttpError(400, "unconfirmed", "Operator must confirm host files were verified outside Cloudflare");
+    throw new HttpError(400, "unconfirmed", "Operator must confirm host files were verified outside the CMS");
   }
   if (!Number.isInteger(draftRevision) || draftRevision < 0) {
     throw new HttpError(400, "invalid_field", "draftRevision is required");
@@ -152,10 +152,11 @@ export async function publishCatalog(store, env, { draftRevision, confirmHostFil
   } catch (error) {
     if (error instanceof HttpError) throw error;
     const message = String(error?.message || error);
-    if (/no such table/i.test(message)) {
-      throw new HttpError(503, "schema_missing", "D1 schema is incomplete. Run scripts/ensure-schema.sql");
+    const sqlState = String(error?.code || error?.fields?.code || error?.cause?.code || error?.cause?.fields?.code || "");
+    if (/no such table/i.test(message) || sqlState === "42P01" || /relation .* does not exist/i.test(message)) {
+      throw new HttpError(503, "schema_missing", "Database schema is incomplete. Apply supabase/migrations/20261230000000_init.sql with supabase db push");
     }
-    throw new HttpError(500, "internal", message.slice(0, 180));
+    throw new HttpError(500, "internal", safeErrorMessage(error) || "Database publish failed");
   }
 }
 

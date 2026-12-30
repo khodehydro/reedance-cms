@@ -1,3 +1,4 @@
+// Legacy Cloudflare/D1 rollback entrypoint. Production uses supabase/functions/cms.
 import { createD1Store } from "../lib/store-d1.js";
 import { handleAdminRequest } from "../lib/admin-api.js";
 import { catalogConfig } from "../lib/config.js";

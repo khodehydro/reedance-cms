@@ -1,0 +1,10 @@
+# Local Supabase project identifier. Link the hosted project with:
+#   supabase link <project-ref>
+project_id = "reedance-cms"
+
+[functions.cms]
+entrypoint = "./functions/cms/index.js"
+# The public Android GET endpoints must work without a Supabase gateway JWT.
+# The function itself protects every /admin route and validates Supabase Auth
+# or the admin shared-secret session before any mutation.
+verify_jwt = false

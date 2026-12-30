@@ -19,7 +19,7 @@ export function createMemoryStore() {
   function touch() {
     if (state.failReads > 0) {
       state.failReads -= 1;
-      throw new Error("D1 unavailable");
+      throw new Error("store unavailable");
     }
   }
 

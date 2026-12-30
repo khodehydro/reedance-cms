@@ -1,3 +1,4 @@
+-- LEGACY SQLite/D1 schema only. Supabase uses supabase/migrations/20261230000000_init.sql.
 -- Reedance catalog metadata only. Never store lesson/audio/image/pack bytes or secrets.
 
 CREATE TABLE languages (

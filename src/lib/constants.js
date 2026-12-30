@@ -10,7 +10,7 @@ export const KEY_ID_RE = /^cat-[a-z0-9-]+$/;
 export const LEVELS = Object.freeze(["A1", "A2", "B1", "B2", "C1", "C2"]);
 export const TEST_KEY_ID = "cat-test-v1";
 export const TEST_HOST = "content.example.invalid";
-export const DEFAULT_SUPPORTED_LANGUAGES = Object.freeze(["en", "es", "ko"]);
+export const DEFAULT_SUPPORTED_LANGUAGES = Object.freeze(["en", "es", "ko", "ru", "de"]);
 export const FORBIDDEN_FIELDS = Object.freeze([
   "lyrics", "lyric", "audio", "lesson", "image", "images", "pack", "rdpack",
   "encryptionKey", "encryptionKeyId", "signatureKeyId", "media", "startMs",

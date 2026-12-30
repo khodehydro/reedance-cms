@@ -8,9 +8,14 @@ export function createCsrfToken() {
   return toBase64Url(bytes);
 }
 
-export function csrfCookie(token, request) {
+export function adminCookiePath(env = {}) {
+  const path = catalogConfig(env).cmsBasePath;
+  return path && path !== "/" && /^\/[A-Za-z0-9._~/-]+$/.test(path) ? path : "/";
+}
+
+export function csrfCookie(token, request, env = {}) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `reedance_csrf=${token}; Path=/; HttpOnly; SameSite=Strict${secure}; Max-Age=43200`;
+  return `reedance_csrf=${token}; Path=${adminCookiePath(env)}; HttpOnly; SameSite=Strict${secure}; Max-Age=43200`;
 }
 
 export function cookieValue(request, name) {

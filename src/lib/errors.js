@@ -23,10 +23,18 @@ export function jsonError(status, code, message, extraHeaders = {}) {
   });
 }
 
+export function safeErrorMessage(error) {
+  return String(error?.message || error)
+    .replace(/-----BEGIN[\s\S]+?-----END [^-]+-----/g, "[redacted]")
+    .replace(/\bpostgres(?:ql)?:\/\/[^\s"']+/gi, "[redacted-database-url]")
+    .replace(/(\b(?:password|secret|token)=)[^\s&]+/gi, "$1[redacted]")
+    .slice(0, 180);
+}
+
 export function errorResponse(error) {
   if (error instanceof HttpError) {
     return jsonError(error.status, error.code, error.message);
   }
-  const raw = String(error?.message || error).replace(/-----BEGIN[\s\S]+?-----END [^-]+-----/g, "[redacted]").slice(0, 180);
+  const raw = safeErrorMessage(error);
   return jsonError(500, "internal", raw || "Internal error");
 }

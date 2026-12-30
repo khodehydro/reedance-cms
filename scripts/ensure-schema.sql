@@ -1,4 +1,6 @@
--- Idempotent schema repair. Does not reset revisions or delete languages.
+-- LEGACY SQLite/D1 schema repair only. For Supabase Postgres use:
+--   supabase db push --remote=<project-ref>
+-- This file is not a Supabase migration. Does not reset revisions or delete languages.
 CREATE TABLE IF NOT EXISTS languages (
   code TEXT PRIMARY KEY,
   name_fa TEXT NOT NULL,

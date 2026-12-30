@@ -1,3 +1,4 @@
+// Legacy Cloudflare/D1 store retained only for rollback/migration.
 import { CasConflictError, HttpError } from "./errors.js";
 
 function mapLanguage(row) {

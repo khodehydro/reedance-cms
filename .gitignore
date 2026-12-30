@@ -14,3 +14,7 @@ coverage/
 .DS_Store
 *.log
 .cache/
+
+# Supabase CLI local state
+.supabase/
+supabase/.temp/

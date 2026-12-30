@@ -1,6 +1,7 @@
 import { LANGUAGE_RE } from "./constants.js";
 import { jsonError } from "./errors.js";
 import { cacheKeyFor, etagMatches, ifNoneMatch, publicJsonHeaders, wantsNoCache } from "./http.js";
+import { stripFunctionPrefix } from "./routing.js";
 
 function notFound() {
   return jsonError(404, "not_found", "Not found");
@@ -14,7 +15,7 @@ async function readSnapshot(store, scope) {
   try {
     return await store.getSnapshot(scope);
   } catch {
-    throw new Error("d1");
+    throw new Error("postgres_unavailable");
   }
 }
 
@@ -55,7 +56,7 @@ export async function serveSnapshot({ request, store, ctx, cache, scope, missing
   return response;
 }
 
-export async function handlePublicRequest(request, { store, ctx, cache }) {
+export async function handlePublicRequest(request, { store, ctx, cache, pathPrefix = "" }) {
   if (request.method !== "GET") {
     return jsonError(405, "method_not_allowed", "Public catalog is GET-only", { allow: "GET" });
   }
@@ -63,10 +64,11 @@ export async function handlePublicRequest(request, { store, ctx, cache }) {
   if (url.search && url.search !== "") {
     return jsonError(400, "query_not_allowed", "Public catalog does not accept query parameters");
   }
-  if (url.pathname === "/v1/languages") {
+  const pathname = stripFunctionPrefix(url.pathname, pathPrefix);
+  if (pathname === "/v1/languages") {
     return serveSnapshot({ request, store, ctx, cache, scope: "languages", missingStatus: 503 });
   }
-  const match = url.pathname.match(/^\/v1\/languages\/([a-z]{2,3})\/songs$/);
+  const match = pathname.match(/^\/v1\/languages\/([a-z]{2,3})\/songs$/);
   if (match && LANGUAGE_RE.test(match[1])) {
     return serveSnapshot({ request, store, ctx, cache, scope: `songs/${match[1]}`, missingStatus: 404 });
   }

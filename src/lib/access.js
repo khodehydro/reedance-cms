@@ -1,7 +1,7 @@
 import { catalogConfig } from "./config.js";
 import { HttpError } from "./errors.js";
 import { bytesEqual, fromBase64Url, toBase64Url, utf8Decode, utf8Encode } from "./bytes.js";
-import { cookieValue } from "./csrf.js";
+import { adminCookiePath, cookieValue } from "./csrf.js";
 
 const jwksCache = new Map();
 
@@ -61,7 +61,7 @@ export async function verifyAccessJwt(token, env) {
 }
 
 function isPlaceholder(value) {
-  return !value || /replace/i.test(value);
+  return !value || /replace|your[_-].*(?:project|ref)|project[_-]ref/i.test(value);
 }
 
 export function cloudflareAccessConfigured(env) {
@@ -69,6 +69,125 @@ export function cloudflareAccessConfigured(env) {
   return !isPlaceholder(config.accessTeamDomain)
     && !isPlaceholder(config.accessAud)
     && config.allowedEmails.length > 0;
+}
+
+export function supabaseAuthConfigured(env) {
+  const config = catalogConfig(env);
+  const allowedEmails = config.supabaseAuthAllowedEmails.filter((email) => !isPlaceholder(email));
+  return Boolean(
+    config.supabaseAuthUrl
+    && !isPlaceholder(config.supabaseAuthUrl)
+    && config.supabaseAnonKey
+    && !isPlaceholder(config.supabaseAnonKey)
+    && allowedEmails.length > 0,
+  );
+}
+
+function parseSupabaseCookie(value) {
+  try {
+    let raw = String(value || "");
+    if (raw.startsWith("base64-")) {
+      const encoded = raw.slice("base64-".length).replace(/-/g, "+").replace(/_/g, "/");
+      const padded = encoded + "=".repeat((4 - (encoded.length % 4)) % 4);
+      raw = utf8Decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)));
+    }
+    const parsed = JSON.parse(decodeURIComponent(raw));
+    if (typeof parsed === "string") return parsed;
+    if (parsed && typeof parsed.access_token === "string") return parsed.access_token;
+  } catch {
+    // Ignore malformed Supabase cookies and fall through to other auth methods.
+  }
+  return "";
+}
+
+export function supabaseAuthToken(request, env = {}) {
+  const auth = request.headers.get("authorization") || "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  // Supabase user access tokens are JWTs. Gateway/client API keys can also be
+  // JWTs; never treat those project keys as a user assertion.
+  const bearer = match?.[1].trim() || "";
+  const projectKeys = new Set([
+    env.SUPABASE_ANON_KEY,
+    env.SUPABASE_SERVICE_ROLE_KEY,
+    env.CMS_AUTH_API_KEY,
+  ].filter(Boolean));
+  for (const variable of ["SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_SECRET_KEYS"]) {
+    try {
+      const keys = JSON.parse(env[variable] || "{}");
+      for (const value of Object.values(keys)) {
+        if (typeof value === "string") projectKeys.add(value);
+      }
+    } catch {
+      // The regular Auth validation path still rejects malformed project keys.
+    }
+  }
+  if (bearer.split(".").length === 3 && bearer && !projectKeys.has(bearer)) return bearer;
+
+  const header = request.headers.get("cookie") || "";
+  const chunks = new Map();
+  let explicit = "";
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    const name = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (name === "reedance_supabase_auth") {
+      explicit = parseSupabaseCookie(value) || value;
+      continue;
+    }
+    const chunk = name.match(/^(sb-.+-auth-token)(?:\.(\d+))?$/);
+    if (chunk) chunks.set(chunk[2] == null ? "base" : chunk[2], value);
+  }
+  if (explicit) return explicit;
+  if (chunks.size) {
+    const keys = [...chunks.keys()].sort((a, b) => {
+      if (a === "base") return -1;
+      if (b === "base") return 1;
+      return Number(a) - Number(b);
+    });
+    const token = parseSupabaseCookie(keys.map((key) => chunks.get(key)).join(""));
+    if (token) return token;
+  }
+  return "";
+}
+
+async function supabaseUser(token, env, config) {
+  if (typeof env.fetchAuthUser === "function") return env.fetchAuthUser(token, config);
+  const base = config.supabaseAuthUrl.endsWith("/auth/v1")
+    ? config.supabaseAuthUrl
+    : `${config.supabaseAuthUrl}/auth/v1`;
+  const response = await fetch(`${base}/user`, {
+    headers: {
+      apikey: config.supabaseAnonKey,
+      authorization: `Bearer ${token}`,
+    },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new HttpError(403, "access_denied", "Supabase Auth rejected the assertion");
+  try {
+    return await response.json();
+  } catch {
+    throw new HttpError(403, "access_denied", "Supabase Auth returned an invalid identity");
+  }
+}
+
+export async function verifySupabaseAuthToken(token, env) {
+  const config = catalogConfig(env);
+  if (!supabaseAuthConfigured(env) || !token) {
+    throw new HttpError(403, "access_denied", "Supabase Auth is not configured");
+  }
+  let user;
+  try {
+    user = await supabaseUser(token, env, config);
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(403, "access_denied", "Supabase Auth is unavailable");
+  }
+  const email = String(user?.email || user?.user?.email || "").toLowerCase();
+  if (!email || !config.supabaseAuthAllowedEmails.includes(email)) {
+    throw new HttpError(403, "access_denied", "Identity is not allowed to administer the catalog");
+  }
+  return { email, supabaseAuth: true };
 }
 
 export function adminSecret(env) {
@@ -96,7 +215,7 @@ export async function createAdminSessionCookie(request, env) {
   const body = `v1.${exp}`;
   const token = `${body}.${await hmacHex(adminSecret(env), body)}`;
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `reedance_admin=${token}; Path=/; HttpOnly; SameSite=Strict${secure}; Max-Age=43200`;
+  return `reedance_admin=${token}; Path=${adminCookiePath(env)}; HttpOnly; SameSite=Strict${secure}; Max-Age=43200`;
 }
 
 export async function requireSharedSecretSession(request, env) {
@@ -150,13 +269,18 @@ export async function requireAdminAccess(request, env) {
   if (config.allowLocalAdmin) {
     return { email: "local-dev@invalid", local: true };
   }
+  // Cloudflare Access remains available only for the legacy Worker rollback.
   if (cloudflareAccessConfigured(env)) {
     const jwt = request.headers.get("cf-access-jwt-assertion");
     if (!jwt) throw new HttpError(403, "access_denied", "Missing Access assertion");
     return verifyAccessJwt(jwt, env);
   }
+  if (supabaseAuthConfigured(env)) {
+    const token = supabaseAuthToken(request, env);
+    if (token) return verifySupabaseAuthToken(token, env);
+  }
   if (sharedSecretConfigured(env)) {
     return requireSharedSecretSession(request, env);
   }
-  throw new HttpError(403, "access_denied", "Admin is closed until a shared secret or Cloudflare Access is configured");
+  throw new HttpError(403, "access_denied", "Admin is closed until ADMIN_SHARED_SECRET or Supabase Auth is configured");
 }

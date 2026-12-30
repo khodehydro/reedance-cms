@@ -1,18 +1,17 @@
+# LEGACY Cloudflare/D1 rollback configuration only — NOT the production path.
+# Production is Supabase on cms.reedance.ir; see docs/DEPLOY-SUPABASE.md.
+# No custom route or workers.dev route is enabled here.
 name = "reedance-catalog-public"
 main = "src/workers/public.js"
 compatibility_date = "2025-11-01"
-workers_dev = true
-
-[[routes]]
-pattern = "catalog.reedance.ir"
-custom_domain = true
+workers_dev = false
 
 [vars]
 ENVIRONMENT = "production"
 
-# Replace database_id after: npx wrangler d1 create reedance-catalog
+# Retained only for an explicit legacy rollback/migration.
 [[d1_databases]]
 binding = "DB"
 database_name = "reedance-catalog"
-database_id = "57452c75-21a4-412f-95a1-820ffe004075"
+database_id = "REPLACE_WITH_LEGACY_D1_DATABASE_ID"
 migrations_dir = "migrations"

@@ -1,14 +1,14 @@
-# سقف پلن رایگان — نه بی‌نهایت
+# سقف و هزینهٔ Supabase — نه بی‌نهایت
 
-بررسی مستندات Cloudflare (۲۰۲۶-۱۱-۱۳ / اسناد همراه CMS_AGENT):
+این CMS روی Supabase Postgres + Edge Function است؛ سقف‌های Cloudflare Workers/D1 دیگر معیار production نیستند.
 
-| منبع | سقف Free تقریبی | رفتار پر شدن |
-| --- | --- | --- |
-| Workers | ~۱۰۰٬۰۰۰ درخواست/روز در کل حساب، ۱۰ms CPU/invocation | خطای **1027**، ریست ۰۰:۰۰ UTC |
-| D1 | ۵M row-read/روز، ۱۰۰k row-write/روز، ۵GB مجموع، ۵۰۰MB/DB | خطا؛ Worker باید **503** بدون draft بدهد |
-| Access | تا ۵۰ کاربر | — |
-| Cache API | بار D1 را کم می‌کند ولی خود invocation سهمیه می‌خورد | — |
+| منبع | نکتهٔ عملی |
+| --- | --- |
+| Custom Domains | add-on پولی روی plan پولی؛ بدون آن `cms.reedance.ir` و HTML پنل در دسترس production نیست |
+| Postgres | فضای DB/egress و connection limit حسب plan؛ backup و پایش لازم است |
+| Edge Functions | invocation، CPU و wall-clock و اندازهٔ bundle حسب plan؛ function واحد `cms` برای admin + public استفاده می‌شود |
+| Auth | validation user token از Auth انجام می‌شود؛ secret/connection string در client یا Git نیست |
 
-هاست فایل مالک سقف/هزینهٔ جدا دارد.
+مقادیر تقریبی مستندات Supabase در زمان آماده‌سازی: Free حدود ۵۰۰MB DB و ۵GB egress و ۵۰۰k invocation؛ Pro/Team حدود ۸GB DB و ۲۵۰GB egress و ۲M invocation. Custom Domain جداگانه شارژ می‌شود. قبل از purchase/current billing، اعداد را در [billing](https://supabase.com/docs/guides/platform/billing-on-supabase) و [function limits](https://supabase.com/docs/guides/functions/limits) چک کنید.
 
-وقتی سهمیه تمام شود CMS دادهٔ امضانشده سرو نمی‌کند. Android باید cache معتبر و بسته‌های نصب‌شده را نگه دارد. Scale بیشتر = تصمیم مالک برای هزینه یا معماری جدید، نه ارتقای خاموش این Workerها به Paid.
+هاست فایل مالک `dl.reedance.ir` سقف/هزینهٔ جدا دارد. وقتی خطای DB/edge رخ دهد، CMS نباید draft یا دادهٔ امضانشده سرو کند؛ Android cache معتبر و بسته‌های نصب‌شده را نگه می‌دارد. Scale بیشتر تصمیم مالک برای هزینه/معماری است، نه ارتقای خاموش خودکار.

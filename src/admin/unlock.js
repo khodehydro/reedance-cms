@@ -1,4 +1,5 @@
-export function unlockHtml(error = "") {
+export function unlockHtml(error = "", baseUrl = "") {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
   const err = error
     ? `<p class="toast err" role="alert">${error.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}</p>`
     : "";
@@ -10,7 +11,7 @@ export function unlockHtml(error = "") {
   <meta name="theme-color" content="#121212">
   <meta name="color-scheme" content="dark">
   <title>ورود · ری‌دنس</title>
-  <link rel="stylesheet" href="/admin/app.css">
+  <link rel="stylesheet" href="${base}/admin/app.css">
 </head>
 <body class="login-body">
   <main class="login-shell">
@@ -20,7 +21,7 @@ export function unlockHtml(error = "") {
       <h1>ورود به ری‌دنس</h1>
       <p class="lede">رمز همان <code>ADMIN_SHARED_SECRET</code> است. حداقل ۱۶ حرف، بدون فاصلهٔ اضافه.</p>
       ${err}
-      <form method="post" action="/admin/v1/unlock">
+      <form method="post" action="${base}/admin/v1/unlock">
         <label>رمز ادمین <input type="password" name="secret" required minlength="16" autocomplete="current-password"></label>
         <button class="button button-primary" type="submit">ورود به داشبورد</button>
       </form>

@@ -52,7 +52,7 @@ test("public API is GET-only, rejects queries and unknown paths, 404s inactive l
   assert.equal(extra.response.status, 404);
 });
 
-test("ETag 304, Cache-Control no-cache bypass, and D1 failure 503", async () => {
+test("ETag 304, Cache-Control no-cache bypass, and store failure 503", async () => {
   const store = createStore();
   const env = testEnv();
   const cache = createMemoryCache();

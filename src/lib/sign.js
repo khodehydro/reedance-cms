@@ -2,6 +2,7 @@ import { CATALOG_DOMAIN, KEY_ID_RE, MAX_ENVELOPE_BYTES, MAX_PAYLOAD_BYTES, TEST_
 import { concatBytes, decodePkcs8, fromBase64Url, toBase64Url, utf8Encode } from "./bytes.js";
 import { HttpError } from "./errors.js";
 import { stableStringify } from "./json.js";
+import { resolveCatalogKeyId } from "./config.js";
 
 export function catalogMessage(catalogKeyId, payloadBytes) {
   return concatBytes(utf8Encode(`${CATALOG_DOMAIN}\n${catalogKeyId}\n`), payloadBytes);
@@ -97,8 +98,8 @@ export async function verifyEnvelope(envelope, publicKey) {
 
 export function assertProductionKey(env) {
   const environment = env.ENVIRONMENT || "production";
-  const catalogKeyId = String(env.CATALOG_KEY_ID || "").trim();
-  if (environment !== "development" && (catalogKeyId === TEST_KEY_ID || env.CATALOG_KEY_ID === TEST_KEY_ID)) {
+  const catalogKeyId = resolveCatalogKeyId(env);
+  if (environment !== "development" && catalogKeyId === TEST_KEY_ID) {
     throw new HttpError(403, "test_key_forbidden", "cat-test-v1 cannot be used outside development");
   }
 }

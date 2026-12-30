@@ -10,6 +10,7 @@ import { importCatalogPrivateKey } from "./sign.js";
 import { validateLanguageInput, validateSongInput, validateDraftUrls, compareIdentity } from "./validate.js";
 import { adminAppJs, adminCss, adminHtml } from "../admin/ui.js";
 import { unlockHtml } from "../admin/unlock.js";
+import { stripFunctionPrefix } from "./routing.js";
 
 function jsonOk(data, request, extra = {}) {
   return new Response(JSON.stringify(data), {
@@ -50,23 +51,26 @@ async function guardMutation(request, env, store) {
   return body;
 }
 
-export async function handleAdminRequest(request, { store, env }) {
+export async function handleAdminRequest(request, { store, env, pathPrefix = "" }) {
   try {
     const url = new URL(request.url);
-    const path = url.pathname === "/" ? "/admin" : url.pathname;
+    const config = catalogConfig(env);
+    const adminBaseUrl = config.adminBaseUrl;
+    const pathname = stripFunctionPrefix(url.pathname, pathPrefix);
+    const path = pathname === "/" ? "/admin" : pathname;
 
     if (request.method === "GET" && (path === "/admin" || path === "/admin/")) {
       try {
         await requireAdminAccess(request, env);
       } catch (error) {
         if (sharedSecretConfigured(env) && (error.status === 401 || error.status === 403)) {
-          return new Response(unlockHtml(), {
+          return new Response(unlockHtml("", adminBaseUrl), {
             headers: adminHeaders({ "content-type": "text/html; charset=utf-8" }),
           });
         }
         throw error;
       }
-      return new Response(adminHtml(), {
+      return new Response(adminHtml(adminBaseUrl), {
         headers: adminHeaders({ "content-type": "text/html; charset=utf-8" }),
       });
     }
@@ -78,13 +82,16 @@ export async function handleAdminRequest(request, { store, env }) {
     if (request.method === "POST" && path === "/admin/v1/unlock") {
       const unlockHeaders = { "content-type": "text/html; charset=utf-8", "referrer-policy": "same-origin" };
       if (!sharedSecretConfigured(env)) {
-        return new Response(unlockHtml("رمز ادمین روی ورکر تنظیم نشده است."), {
+        return new Response(unlockHtml("ورود با رمز ادمین روی Supabase تنظیم نشده است.", adminBaseUrl), {
           status: 403,
           headers: adminHeaders(unlockHeaders),
         });
       }
       if (!unlockOriginAllowed(request, env)) {
-        return new Response(unlockHtml("درخواست از دامنهٔ پنل نبود. آدرس باید دقیقاً admin-catalog.reedance.ir باشد."), {
+        const adminHost = (() => {
+          try { return new URL(config.adminOrigin).host; } catch { return "دامنهٔ پنل"; }
+        })();
+        return new Response(unlockHtml(`درخواست از دامنهٔ پنل نبود. آدرس باید دقیقاً ${adminHost} باشد.`, adminBaseUrl), {
           status: 403,
           headers: adminHeaders(unlockHeaders),
         });
@@ -101,12 +108,12 @@ export async function handleAdminRequest(request, { store, env }) {
       try {
         await verifySharedSecret(secret, env);
       } catch {
-        return new Response(unlockHtml("رمز نادرست است. همان مقدار ADMIN_SHARED_SECRET را بدون فاصله بزن؛ اگر یادت نیست در wrangler دوباره secret put کن."), {
+        return new Response(unlockHtml("رمز نادرست است. همان مقدار ADMIN_SHARED_SECRET را بدون فاصله بزن؛ اگر یادت نیست در Supabase secrets دوباره تنظیم کن.", adminBaseUrl), {
           status: 403,
           headers: adminHeaders(unlockHeaders),
         });
       }
-      const location = `${catalogConfig(env).adminOrigin}/admin`;
+      const location = `${adminBaseUrl || config.adminOrigin}/admin`;
       return new Response(null, {
         status: 303,
         headers: adminHeaders({
@@ -117,7 +124,7 @@ export async function handleAdminRequest(request, { store, env }) {
     }
     if (request.method === "GET" && path === "/admin/app.js") {
       await requireAdminAccess(request, env);
-      return new Response(adminAppJs(), {
+      return new Response(adminAppJs(adminBaseUrl), {
         headers: adminHeaders({ "content-type": "application/javascript; charset=utf-8" }),
       });
     }
@@ -125,7 +132,7 @@ export async function handleAdminRequest(request, { store, env }) {
     if (request.method === "GET" && path === "/admin/v1/csrf") {
       await requireAdminAccess(request, env);
       const token = createCsrfToken();
-      return jsonOk({ csrfToken: token }, request, { "set-cookie": csrfCookie(token, request) });
+      return jsonOk({ csrfToken: token }, request, { "set-cookie": csrfCookie(token, request, env) });
     }
 
     if (request.method === "GET" && path === "/admin/v1/state") {
@@ -235,7 +242,7 @@ export async function handleAdminRequest(request, { store, env }) {
 
     if (path === "/admin/v1/publish-offline" && request.method === "POST") {
       await guardMutation(request, env, store);
-      throw new HttpError(501, "offline_signing_scope", "Offline envelope ingest is a separate agreed scope; use online publish with CATALOG_SIGNING_PKCS8 or keep signing keys off Cloudflare by not deploying admin secrets");
+      throw new HttpError(501, "offline_signing_scope", "Offline envelope ingest is a separate agreed scope; use online publish with CATALOG_SIGNING_PKCS8 or keep signing keys off the CMS");
     }
 
     if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {

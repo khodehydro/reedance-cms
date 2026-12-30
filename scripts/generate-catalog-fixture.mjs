@@ -1,4 +1,4 @@
-// PUBLIC TEST VECTOR ONLY. Never deploy this Ed25519 seed/private key to Cloudflare.
+// PUBLIC TEST VECTOR ONLY. Never deploy this Ed25519 seed/private key to Supabase or production.
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
